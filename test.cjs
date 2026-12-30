@@ -1,0 +1,37 @@
+const fs=require('fs'),http=require('http'),path=require('path');
+const root='/home/hatch/workspace/pasar-pagi';
+const mime={'.html':'text/html','.js':'text/javascript','.glb':'model/gltf-binary'};
+const server=http.createServer((q,s)=>{const f=path.join(root,q.url.split('?')[0]==='/'?'index.html':q.url.split('?')[0]);
+ fs.readFile(f,(e,d)=>{if(e){s.writeHead(404);s.end()}else{s.writeHead(200,{'Content-Type':mime[path.extname(f)]||'application/octet-stream'});s.end(d)}})});
+(async()=>{await new Promise(r=>server.listen(8155,r));
+ const {chromium}=require('/home/hatch/workspace/vscode-lyric-studio/node_modules/playwright');
+ const b=await chromium.launch({args:['--use-gl=swiftshader','--enable-unsafe-swiftshader']});
+ const p=await b.newPage({viewport:{width:800,height:360}});
+ const errs=[];p.on('pageerror',e=>errs.push(e.stack||e.message));p.on('console',m=>console.log('console',m.type(),m.text()));
+ p.on('requestfailed',r=>console.log('REQFAIL',r.url()));p.on('response',r=>{if(r.status()>=400)console.log('HTTP',r.status(),r.url())});
+ await p.goto('http://127.0.0.1:8155/index.html');
+ await p.waitForFunction(()=>!document.getElementById('startBtn').disabled,null,{timeout:90000});
+ const cdp=await p.context().newCDPSession(p);
+ const shot=async n=>{const {data}=await cdp.send('Page.captureScreenshot',{format:'jpeg',quality:85});
+  fs.writeFileSync(root+'/evidence/'+n,Buffer.from(data,'base64'));console.log('shot',n)};
+ await p.waitForTimeout(1200);await shot('menu.jpg');
+ await p.evaluate(()=>document.getElementById('startBtn').click());
+ await p.waitForTimeout(6000);
+ await p.keyboard.down('KeyW');await p.waitForTimeout(2500);await p.keyboard.up('KeyW');
+ await shot('jalan.jpg');
+ console.log('state',await p.evaluate(()=>document.body.dataset.phase+' photos='+document.body.dataset.photos));
+ await p.keyboard.press('KeyF');await p.waitForTimeout(1200);await shot('bidik.jpg');
+ await p.keyboard.press('Space');await p.waitForTimeout(600);
+ await p.keyboard.press('Space');await p.waitForTimeout(600);
+ console.log('after shots',await p.evaluate(()=>document.getElementById('galCount').textContent));
+ await shot('setelah-jepret.jpg');
+ const overlap=await p.evaluate(()=>{const els=['topbar','menuBtn','hint','heights','actions','settings'];
+  const rs=els.map(id=>{const e=document.getElementById(id),r=e.getBoundingClientRect();
+   return{id,x:r.x,y:r.y,w:r.width,h:r.height,vis:getComputedStyle(e).display!=='none'}});
+  const bad=[];for(let i=0;i<rs.length;i++)for(let j=i+1;j<rs.length;j++){
+   const a=rs[i],c=rs[j];if(!a.vis||!c.vis)continue;
+   if(a.x<c.x+c.w&&c.x<a.x+a.w&&a.y<c.y+c.h&&c.y<a.y+a.h)bad.push(a.id+'x'+c.id);}
+  return{rs,bad}});
+ console.log('overlap bad',JSON.stringify(overlap.bad));
+ console.log('errors',JSON.stringify(errs));
+ await b.close();server.close();})().catch(e=>{console.error('FAIL',e.message);process.exit(1)});
